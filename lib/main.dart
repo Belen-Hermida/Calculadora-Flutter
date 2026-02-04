@@ -34,11 +34,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['AC', '()', '%', '÷', '×', '-', '+', '.', '⌫', '='],
   ];
 
-  // ignore: unused_element
-  bool _isOperator(String s) {
-    return s == '+' || s == '-' || s == '×' || s == '÷' || s == '%';
-  }
-
   bool _isBasicOperator(String s) {
     return s == '+' || s == '-' || s == '×' || s == '÷';
   }
@@ -71,7 +66,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         } else if (_isBasicOperator(value)) {
           _handleOperator(value);
         } else {
-          // Números o porcentaje
           if (lastResult) {
             input = value;
             lastResult = false;
@@ -80,15 +74,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           }
         }
 
-        // Actualizar preview si es una expresión válida
         if (input.isNotEmpty && _isValidExpression()) {
           preview = _evaluate(input);
         } else {
           preview = '';
         }
-      } catch (e, st) {
-        debugPrint('onButtonPressed error: $e');
-        debugPrint('$st');
+      } catch (e) {
         preview = 'Error';
       }
     });
@@ -96,36 +87,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   bool _isValidExpression() {
     if (input.isEmpty) return false;
-
-    // No permitir operadores al final
     final lastChar = input[input.length - 1];
-    if (_isBasicOperator(lastChar) || lastChar == '.') {
-      return false;
-    }
-
-    // Validar paréntesis balanceados
+    if (_isBasicOperator(lastChar) || lastChar == '.') return false;
     final openCount = '('.allMatches(input).length;
     final closeCount = ')'.allMatches(input).length;
-    if (closeCount > openCount) return false;
-
-    // Validar que no haya dos operadores seguidos
-    for (int i = 0; i < input.length - 1; i++) {
-      if (_isBasicOperator(input[i]) && _isBasicOperator(input[i + 1])) {
-        return false;
-      }
-    }
-
-    return true;
+    return closeCount <= openCount;
   }
 
   void _handleDecimalPoint() {
-    // Encontrar el último número
     final numbers = input.split(RegExp(r'[+\-×÷()]'));
     if (numbers.isNotEmpty) {
       final lastNumber = numbers.last;
-      if (!lastNumber.contains('.')) {
-        input += '.';
-      }
+      if (!lastNumber.contains('.')) input += '.';
     } else {
       input += '0.';
     }
@@ -134,16 +107,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   void _handleOperator(String operator) {
     if (input.isEmpty) {
-      // Si no hay entrada, comenzar con 0
       input = '0$operator';
     } else {
       final lastChar = input[input.length - 1];
       if (_isBasicOperator(lastChar)) {
-        // Reemplazar el último operador
         input = input.substring(0, input.length - 1) + operator;
-      } else if (lastChar == '(' && operator != '-') {
-        // No permitir operadores después de '(' excepto negativo
-        return;
       } else {
         input += operator;
       }
@@ -154,9 +122,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   void _insertParenthesis() {
     final open = '('.allMatches(input).length;
     final close = ')'.allMatches(input).length;
-
     if (open == close) {
-      // Insertar '('
       if (input.isEmpty ||
           _isBasicOperator(input[input.length - 1]) ||
           input[input.length - 1] == '(') {
@@ -164,59 +130,34 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       } else {
         input += '×(';
       }
-    } else if (open > close) {
-      // Insertar ')' si hay '(' sin cerrar
+    } else {
       final lastChar = input[input.length - 1];
-      if (!_isBasicOperator(lastChar) && lastChar != '(') {
-        input += ')';
-      }
+      if (!_isBasicOperator(lastChar) && lastChar != '(') input += ')';
     }
     lastResult = false;
   }
 
   String _evaluate(String expr) {
-    if (expr.isEmpty) return '';
-
     try {
-      // Validar expresión antes de evaluar
-      if (!_isValidExpression()) return '';
-
       String parsed = expr
           .replaceAll('×', '*')
           .replaceAll('÷', '/')
           .replaceAll('%', '/100');
-
-      // Validar división por cero
-      if (parsed.contains('/0') && !parsed.contains('/0.')) {
-        return 'Error';
-      }
-
       Parser p = Parser();
       Expression exp = p.parse(parsed);
-      ContextModel cm = ContextModel();
-      double eval = exp.evaluate(EvaluationType.REAL, cm);
-
-      if (eval.isInfinite || eval.isNaN) {
-        return 'Error';
-      }
-
-      // Formatear resultado
-      if (eval == eval.roundToDouble()) {
-        return eval.toInt().toString();
-      }
-
-      // Limitar decimales a 6
+      double eval = exp.evaluate(EvaluationType.REAL, ContextModel());
+      if (eval == eval.roundToDouble()) return eval.toInt().toString();
       String result = eval.toStringAsFixed(6);
-      result = result.replaceAll(RegExp(r'0+$'), '');
-      result = result.replaceAll(RegExp(r'\.$'), '');
-
+      result = result
+          .replaceAll(RegExp(r'0+$'), '')
+          .replaceAll(RegExp(r'\.$'), '');
       return result;
     } catch (e) {
-      debugPrint('Evaluate error: $e');
       return 'Error';
     }
   }
 
+  // --- BOTONES ---
   Widget buildButton(String text) {
     Color background;
     Color textColor = Colors.white;
@@ -228,11 +169,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       background = const Color(0xFFFF6DA7);
     } else if (text == '⌫') {
       background = const Color(0xFF2E185A);
-    } else if (text == '%' ||
-        text == '÷' ||
-        text == '×' ||
-        text == '-' ||
-        text == '+') {
+    } else if (_isBasicOperator(text) || text == '%' || text == '()') {
       background = const Color(0xFF6C43D8);
     } else {
       background = const Color(0xFF292244);
@@ -240,32 +177,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
     final isPortrait =
         MediaQuery.of(context).orientation == Orientation.portrait;
-    double diameter = isPortrait ? 80.0 : 65.0; // Reducido en horizontal
-
-    double fontSize;
-    if (text == '⌫' || text == '()' || text == 'AC') {
-      fontSize = diameter * 0.22;
-    } else {
-      fontSize = diameter * 0.30;
-    }
-
-    Widget child;
-    if (text == '⌫') {
-      child = Icon(
-        Icons.backspace_outlined,
-        color: Colors.white,
-        size: fontSize * 0.9,
-      );
-    } else {
-      child = Text(
-        text,
-        style: TextStyle(
-          fontSize: fontSize,
-          color: textColor,
-          fontWeight: FontWeight.w600,
-        ),
-      );
-    }
+    double diameter = isPortrait ? 80.0 : 65.0;
 
     return Container(
       width: diameter,
@@ -277,17 +189,29 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           shape: const CircleBorder(),
           padding: EdgeInsets.zero,
           backgroundColor: background,
-          elevation: 2,
         ),
-        child: child,
+        child: text == '⌫'
+            ? Icon(
+                Icons.backspace_outlined,
+                color: Colors.white,
+                size: diameter * 0.25,
+              )
+            : Text(
+                text,
+                style: TextStyle(
+                  fontSize: diameter * 0.3,
+                  color: textColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
       ),
     );
   }
 
+  // --- DISEÑO ---
   Widget buildDisplay({required int flex}) {
     final isPortrait =
         MediaQuery.of(context).orientation == Orientation.portrait;
-
     return Expanded(
       flex: flex,
       child: Container(
@@ -302,27 +226,20 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               reverse: true,
               child: Text(
                 input.isEmpty ? '0' : input,
-                textAlign: TextAlign.left,
                 style: TextStyle(
-                  fontSize: isPortrait ? 32 : 12, // Tamaño dinámico
+                  fontSize: isPortrait ? 32 : 18,
                   color: Colors.white,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.visible,
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  preview.isEmpty || preview == 'Error' ? '' : '$preview',
-                  style: TextStyle(
-                    fontSize: isPortrait ? 22 : 18, // Tamaño dinámico
-                    color: const Color(0xFFFF6DA7),
-                  ),
-                ),
-              ],
+            Text(
+              preview.isEmpty || preview == 'Error' ? '' : preview,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: isPortrait ? 22 : 14,
+                color: const Color(0xFFFF6DA7),
+              ),
             ),
           ],
         ),
@@ -331,77 +248,119 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   Widget buildButtonsGrid() {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
     final screenWidth = MediaQuery.of(context).size.width;
-    final buttonSize = (screenWidth - 32 - 24) / 4; // 32 padding, 24 spacing
+    final buttonSize = (screenWidth - 32 - 24) / 4;
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Expanded(
       flex: 6,
-      child: Container(
+      child: Padding(
         padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomPadding),
         child: Column(
           children: [
-            // Fila 1
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildEqualSizeButton('AC', buttonSize),
-                  _buildEqualSizeButton('()', buttonSize),
-                  _buildEqualSizeButton('%', buttonSize),
-                  _buildEqualSizeButton('÷', buttonSize),
+                  buildButton('AC'),
+                  buildButton('()'),
+                  buildButton('%'),
+                  buildButton('÷'),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            // Fila 2
+            const SizedBox(height: 15),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildEqualSizeButton('7', buttonSize),
-                  _buildEqualSizeButton('8', buttonSize),
-                  _buildEqualSizeButton('9', buttonSize),
-                  _buildEqualSizeButton('×', buttonSize),
+                  buildButton('7'),
+                  buildButton('8'),
+                  buildButton('9'),
+                  buildButton('×'),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            // Fila 3
+            const SizedBox(height: 15),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildEqualSizeButton('4', buttonSize),
-                  _buildEqualSizeButton('5', buttonSize),
-                  _buildEqualSizeButton('6', buttonSize),
-                  _buildEqualSizeButton('-', buttonSize),
+                  buildButton('4'),
+                  buildButton('5'),
+                  buildButton('6'),
+                  buildButton('-'),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            // Fila 4
+            const SizedBox(height: 0),
             Expanded(
+              flex: 3,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildEqualSizeButton('1', buttonSize),
-                  _buildEqualSizeButton('2', buttonSize),
-                  _buildEqualSizeButton('3', buttonSize),
-                  _buildEqualSizeButton('+', buttonSize),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            // Fila 5 - Todos del mismo tamaño
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _buildEqualSizeButton('0', buttonSize),
-                  _buildEqualSizeButton('.', buttonSize),
-                  _buildEqualSizeButton('⌫', buttonSize),
-                  _buildEqualSizeButton('=', buttonSize),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              buildButton('1'),
+                              buildButton('2'),
+                              buildButton('3'),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              buildButton('0'),
+                              buildButton('.'),
+                              buildButton('⌫'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: buttonSize,
+                    child: Column(
+                      children: [
+                        Expanded(child: buildButton('+')),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: Container(
+                            width: buttonSize,
+                            padding: const EdgeInsets.all(2.0),
+                            child: ElevatedButton(
+                              onPressed: () => onButtonPressed('='),
+                              style: ElevatedButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    buttonSize / 3,
+                                  ),
+                                ),
+                                backgroundColor: const Color(0xFFFF6DA7),
+                                padding: EdgeInsets.zero,
+                              ),
+                              child: Text(
+                                '=',
+                                style: TextStyle(
+                                  fontSize: buttonSize * 0.35,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -411,75 +370,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     );
   }
 
-  Widget _buildEqualSizeButton(String text, double size) {
-    Color background;
-    Color textColor = Colors.white;
-
-    if (text == 'AC') {
-      background = const Color(0xFF9BCBFF);
-      textColor = Colors.black87;
-    } else if (text == '=') {
-      background = const Color(0xFFFF6DA7);
-    } else if (text == '⌫') {
-      background = const Color(0xFF2E185A);
-    } else if (text == '%' ||
-        text == '÷' ||
-        text == '×' ||
-        text == '-' ||
-        text == '+') {
-      background = const Color(0xFF6C43D8);
-    } else {
-      background = const Color(0xFF292244);
-    }
-
-    double fontSize;
-    if (text == '⌫' || text == '()' || text == 'AC') {
-      fontSize = size * 0.22;
-    } else {
-      fontSize = size * 0.30;
-    }
-
-    Widget child;
-    if (text == '⌫') {
-      child = Icon(
-        Icons.backspace_outlined,
-        color: Colors.white,
-        size: fontSize * 0.9,
-      );
-    } else {
-      child = Text(
-        text,
-        style: TextStyle(
-          fontSize: fontSize,
-          color: textColor,
-          fontWeight: FontWeight.w600,
-        ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(2.0),
-      child: ElevatedButton(
-        onPressed: () => onButtonPressed(text),
-        style: ElevatedButton.styleFrom(
-          shape: const CircleBorder(),
-          padding: EdgeInsets.zero,
-          backgroundColor: background,
-          elevation: 2,
-        ),
-        child: child,
-      ),
-    );
-  }
-
   Widget buildHorizontalLayout() {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
     return Expanded(
       flex: 6,
       child: Container(
-        padding: EdgeInsets.fromLTRB(8, 8, 8, 8 + bottomPadding),
+        padding: const EdgeInsets.all(8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: buttonRows.map((row) {
@@ -502,11 +397,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       body: SafeArea(
         child: OrientationBuilder(
           builder: (context, orientation) {
-            final isPortrait = orientation == Orientation.portrait;
             return Column(
               children: [
-                buildDisplay(flex: isPortrait ? 2 : 2),
-                if (isPortrait) buildButtonsGrid() else buildHorizontalLayout(),
+                buildDisplay(flex: orientation == Orientation.portrait ? 2 : 2),
+                if (orientation == Orientation.portrait)
+                  buildButtonsGrid()
+                else
+                  buildHorizontalLayout(),
               ],
             );
           },
